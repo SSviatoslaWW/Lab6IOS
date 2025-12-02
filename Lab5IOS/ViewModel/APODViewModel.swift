@@ -1,38 +1,28 @@
-// APODViewModel.swift
 import Foundation
 import Combine
 
-// @MainActor гарантує, що всі оновлення @Published
-// властивостей відбуваються в головному потоці, що безпечно для UI.
 @MainActor
 class APODViewModel: ObservableObject {
     
-    // Дані, які View буде відображати
     @Published var apodData: APODModel?
-    
-    // Стани для UI
     @Published var isLoading = false
     @Published var errorMessage: String?
     
-    // Наш сервіс даних
     private let dataService = NasaDataService()
     
     func loadData() {
-        // 1. Встановлюємо стан завантаження
         isLoading = true
         errorMessage = nil
         
-        // Використовуємо Task для виклику асинхронної функції
         Task {
             do {
-                // 2. Викликаємо наш Data Layer
                 let data = try await dataService.fetchAPOD()
-                
-                // 3. Оновлюємо дані (це автоматично оновить View)
                 self.apodData = data
                 
+                // Після успішного отримання – зберігаємо текст у файл
+                saveAPODToLocalFile(apod: data)
+                
             } catch let error as NetworkError {
-                // 4. Обробляємо наші кастомні помилки
                 switch error {
                 case .invalidURL:
                     self.errorMessage = "Неправильна URL адреса."
@@ -44,12 +34,37 @@ class APODViewModel: ObservableObject {
                     self.errorMessage = "Отримано невірні дані від сервера."
                 }
             } catch {
-                // Загальна помилка
                 self.errorMessage = "Невідома помилка: \(error.localizedDescription)"
             }
             
-            // 5. Завершуємо завантаження
             self.isLoading = false
+        }
+    }
+    
+    private func saveAPODToLocalFile(apod: APODModel) {
+        // Формуємо текст для збереження
+        let text = """
+        Title: \(apod.title)
+        Date: \(apod.date)
+        URL: \(apod.url)
+        
+        Explanation:
+        \(apod.explanation)
+        """
+        
+        do {
+            let fm = FileManager.default
+            let docsURL = fm.urls(for: .documentDirectory, in: .userDomainMask).first!
+            
+            // Наприклад, один файл на дату
+            let fileName = "apod-\(apod.date).txt"
+            let fileURL = docsURL.appendingPathComponent(fileName)
+            
+            try text.write(to: fileURL, atomically: true, encoding: .utf8)
+            // Для дебагу можна подивитись шлях
+            print("APOD збережено у файл: \(fileURL.path)")
+        } catch {
+            print("Помилка збереження APOD у файл: \(error.localizedDescription)")
         }
     }
 }
